@@ -200,7 +200,7 @@ async def to_code(config):
         await automation.build_automation(trigger, [(WeatherData, "x")], conf)
 
     # Add library dependencies
-    cg.add_platformio_option("lib_deps", ["https://github.com/marius1/BresserWeatherSensorReceiver.git#configurable-spi-bus"])
+    cg.add_platformio_option("lib_deps", ["matthias-bs/BresserWeatherSensorReceiver@0.42.0"])
     # Add build flags for selected radio and pins
     radio_define = RADIO_TYPES[config[CONF_RADIO]]
     cg.add_build_flag(f"-DUSE_{radio_define}")
