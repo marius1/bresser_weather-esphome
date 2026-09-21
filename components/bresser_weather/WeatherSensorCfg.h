@@ -34,7 +34,9 @@
 // SOFTWARE.
 //
 // This version lives here to override the one in the library.
-// It is copied to the library folder during build by pre_build.py
+// Native ESP-IDF builds force-include it for the receiver library's C++ sources
+// via bresser_weather_config/CMakeLists.txt. The shared guard skips library defaults.
+// PlatformIO builds copy it into the library folder using pre_build.py.
 //
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 

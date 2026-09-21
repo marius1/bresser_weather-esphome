@@ -86,6 +86,47 @@ external_components:
       path: components
 ```
 
+## Build-system compatibility
+
+The receiver library requires the **Arduino framework**. On ESP32, this is
+independent of the build toolchain: ESPHome can build Arduino using either its
+native ESP-IDF/CMake toolchain or PlatformIO.
+
+```yaml
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: arduino
+```
+
+- **Native ESP-IDF toolchain (ESP32):** the local `bresser_weather_config` CMake
+  helper force-includes this component's `WeatherSensorCfg.h` only when compiling
+  the receiver library's C++ sources. Its shared `WEATHER_SENSOR_CFG_H` include
+  guard suppresses the library's default configuration. The helper also adds
+  RadioLib as a public CMake dependency so its headers and link requirements are
+  available to the receiver and its consumers. Downloaded libraries are not modified.
+- **PlatformIO (including ESP8266):** `pre_build.py` remains necessary to copy the
+  custom configuration into the receiver library before compilation. It is not
+  registered for native ESP-IDF builds.
+
+Dependencies are registered through ESPHome's `cg.add_library()` API. The current
+pair is **BresserWeatherSensorReceiver 0.42.0** and **RadioLib 7.7.1**, matching the
+receiver's `library.properties`. Arduino SPI and ESP32 Preferences are enabled
+explicitly, and ESPHome's JSON component supplies ArduinoJson. No MQTT component
+is required to obtain these dependencies.
+
+When upgrading the receiver library, review its declared dependencies and compare
+its configuration header with the custom one. The native helper rejects headers
+without the expected include guard, but cannot detect other configuration API
+changes automatically.
+
+A native build should report:
+
+```text
+Bresser receiver dependency: RadioLib
+Bresser receiver configuration override: .../WeatherSensorCfg.h
+```
+
 ## Configuration
 
 This version requires explicit radio selection and pin configuration in YAML.
@@ -205,12 +246,11 @@ The Bresser 7-in-1 sensor transmits approximately every 48 seconds. The componen
 6. Enable BresserWeatherSensorReceiver and RadioLib logging:
    ```yaml
    esphome:
-     platformio_options:
-       build_flags:
-         - -DCORE_DEBUG_LEVEL=ARDUHAL_LOG_LEVEL_VERBOSE
-          - -DRADIOLIB_DEBUG_BASIC
-          - -DRADIOLIB_DEBUG_PROTOCOL
-          - -DRADIOLIB_DEBUG_SPI
+     build_flags:
+       - -DCORE_DEBUG_LEVEL=ARDUHAL_LOG_LEVEL_VERBOSE
+       - -DRADIOLIB_DEBUG_BASIC
+       - -DRADIOLIB_DEBUG_PROTOCOL
+       - -DRADIOLIB_DEBUG_SPI
    ```
 
 ### Local Development Setup

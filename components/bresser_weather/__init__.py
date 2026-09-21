@@ -20,7 +20,8 @@ from esphome.const import (
 )
 from esphome.core import CORE
 
-AUTO_LOAD = ["sensor", "binary_sensor", "text_sensor"]
+# WeatherSensorConfig.cpp includes ArduinoJson.h, even without MQTT or on_value.
+AUTO_LOAD = ["sensor", "binary_sensor", "text_sensor", "json"]
 
 CONF_WIND_GUST = "wind_gust"
 CONF_WIND_SPEED = "wind_speed"
@@ -137,8 +138,22 @@ CONFIG_SCHEMA = cv.Schema(
 
 async def to_code(config):
 
-    script_path = os.path.join(os.path.dirname(__file__), "pre_build.py")
-    cg.add_platformio_option("extra_scripts", [f"pre:{script_path}"])
+    component_dir = os.path.dirname(os.path.abspath(__file__))
+    if CORE.is_esp32 and getattr(CORE, "using_toolchain_esp_idf", False):
+        from esphome.components.esp32 import add_idf_component
+
+        # Apply our configuration only to the receiver library's C++ sources.
+        # The helper defers this until CMake has created the library target.
+        # IDF derives a local component's name from its directory basename.
+        add_idf_component(
+            name="bresser_weather_config",
+            path=os.path.join(component_dir, "bresser_weather_config"),
+        )
+    else:
+        # Retain support for ESP8266 and older PlatformIO-based ESP32 builds.
+        script_path = os.path.join(component_dir, "pre_build.py")
+        cg.add_platformio_option("extra_scripts", [f"pre:{script_path}"])
+        cg.add_platformio_option("lib_ldf_mode", "deep+")
 
     if CORE.is_esp8266:
         from esphome.components.esp8266.const import require_waveform
@@ -199,8 +214,13 @@ async def to_code(config):
         trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID], var)
         await automation.build_automation(trigger, [(WeatherData, "x")], conf)
 
-    # Add library dependencies
-    cg.add_platformio_option("lib_deps", ["matthias-bs/BresserWeatherSensorReceiver@0.42.0"])
+    # library.properties dependencies are not resolved by the native builder.
+    # Keep RadioLib in sync with the receiver library's declared dependency.
+    cg.add_library("matthias-bs/BresserWeatherSensorReceiver", "0.42.0")
+    cg.add_library("jgromes/RadioLib", "7.7.1")
+    cg.add_library("SPI", None)
+    if CORE.is_esp32:
+        cg.add_library("Preferences", None)
     # Add build flags for selected radio and pins
     radio_define = RADIO_TYPES[config[CONF_RADIO]]
     cg.add_build_flag(f"-DUSE_{radio_define}")
@@ -209,5 +229,3 @@ async def to_code(config):
     cg.add_build_flag(f"-DPIN_RECEIVER_IRQ={pin_config[CONF_IRQ_PIN]}")
     cg.add_build_flag(f"-DPIN_RECEIVER_GPIO={pin_config[CONF_GPIO_PIN]}")
     cg.add_build_flag(f"-DPIN_RECEIVER_RST={pin_config[CONF_RST_PIN]}")
-
-    cg.add_platformio_option("lib_ldf_mode", "deep+")
